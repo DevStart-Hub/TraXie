@@ -1,0 +1,55 @@
+# Pixi environments
+.pixi/*
+!.pixi/config.toml
+
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+.Python
+.venv/
+venv/
+env/
+build/
+dist/
+*.egg-info/
+
+# Runtime/generated TraXie files
+TraXie/workspace/
+workspace/
+outputs/
+exports/
+tracking_data.h5
+*.h5
+*.hdf5
+
+# Model weights/checkpoints
+TraXie/weights/*.pth
+TraXie/weights/*.pt
+TraXie/weights/*.part
+old/weights/*.pth
+old/weights/*.pt
+
+# Logs and caches
+*.log
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# OS/editor junk
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+
+
+# Videos
+*.mp4
+*.avi
+*.mov
+
+# Affinity file
+*.af
+
+# OldFiles
+old/
