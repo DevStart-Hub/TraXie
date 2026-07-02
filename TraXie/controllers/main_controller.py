@@ -10,6 +10,7 @@ import cv2
 os.environ.pop("QT_QPA_PLATFORM_PLUGIN_PATH", None)
 
 import torch
+from PySide6.QtWidgets import QMessageBox
 try:
     from torch import mps
 except:
@@ -42,7 +43,6 @@ class MainController():
 
         self.initialized = False
         self.media_loaded = False
-        self.scratch_purged = False
         self.res_man = None
         self.cutie = None
         self.click_ctrl = None
@@ -83,6 +83,7 @@ class MainController():
         self.gui.on_mouse_motion_xy = self.on_mouse_motion_xy
         self.gui.click_fn = self.click_fn
         self.gui.models_ready.connect(self._on_models_ready)
+        self.gui.models_failed.connect(self._on_models_failed)
         self.gui.download_progress.connect(self._on_download_progress)
         self.gui.show()
         self.gui.set_media_loaded(False)
@@ -101,8 +102,8 @@ class MainController():
         try:
             self.initialize_networks()
         except Exception as e:
-            self.gui.models_ready.emit()
-            self.gui.text(f'Model load failed: {e}')
+            log.exception('Model loading failed')
+            self.gui.models_failed.emit(str(e))
             return
         self.gui.models_ready.emit()
 
@@ -111,6 +112,17 @@ class MainController():
         self.gui.set_load_video_enabled(True)
         self.gui.progressbar_update(0)
         self.gui.text('Load a video to begin.')
+
+    def _on_models_failed(self, error_msg):
+        self.models_ready = False
+        self.gui.set_load_video_enabled(False)
+        self.gui.progressbar_update(0)
+        self.gui.text(f'Model load failed: {error_msg}')
+        QMessageBox.critical(self.gui, 'Model Load Failed',
+                             f'Failed to load model weights:\n\n{error_msg}\n\n'
+                             'The app cannot start without the models. Check that the\n'
+                             'weight files exist in TraXie/weights/ and your GPU/CUDA\n'
+                             'setup is working.')
 
     def _on_download_progress(self, done, total, filename):
         # Called on the UI thread via the download_progress signal so the
@@ -238,7 +250,6 @@ class MainController():
         self.vis_target_objects = []
 
         self.media_loaded = True
-        self.scratch_purged = False
         self.gui.update_media_info()
         self.load_current_image_mask()
         self.show_current_frame()
@@ -530,6 +541,12 @@ class MainController():
         if self.propagating:
             return
         if action not in ('left', 'right'):
+            return
+        if self.click_ctrl is None:
+            self.gui.text('Click controller not initialized. The RITM model may have failed to load.')
+            return
+        if self.cutie is None or self.processor is None:
+            self.gui.text('Tracking model not initialized. Cannot annotate.')
             return
 
         with autocast(self.device, enabled=(self.amp and self.device == 'cuda')):
@@ -901,9 +918,6 @@ class MainController():
         if self.propagating:
             self.gui.text('Pause propagation before exporting tracking data.')
             return
-        if self.scratch_purged:
-            self.gui.text('Workspace scratch was cleaned after the last export. Load the video into a fresh workspace to resume.')
-            return
 
         if self.interacted_prob is not None:
             self.complete_interaction()
@@ -941,32 +955,17 @@ class MainController():
             self.gui.progressbar_update(0)
         else:
             self.gui.text(
-                f'Exported tracking data: {result.frame_count} frames, {result.object_count} objects.'
-            )
+                f'Exported tracking data: {result.frame_count} frames, {result.object_count} objects.')
             self.gui.text(f'H5: {result.h5_path}')
-            # auto-clean: scratch (frames + masks) is wiped;
-            # the masks now live only inside the H5 archive
-            removed = self.res_man.purge_workspace_scratch()
-            self.scratch_purged = True
-            self.gui.text(
-                f'Workspace scratch wiped ({removed} file(s)). H5 saved to {result.h5_path}. '
-                f'Session sealed.')
             self.gui.progressbar_update(0)
         finally:
-            # keep Export disabled after a purge; re-enabled by Import / new video
-            if not self.scratch_purged:
-                self.gui.export_tracking_button.setEnabled(True)
+            self.gui.export_tracking_button.setEnabled(True)
 
     def on_import_tracking_data(self):
         if not self.require_media():
             return
         if self.propagating:
             self.gui.text('Pause propagation before importing tracking data.')
-            return
-        if self.scratch_purged:
-            self.gui.text(
-                'Workspace scratch was cleaned after the last export. Load the source video '
-                'into a fresh workspace first, then Import H5 to restore masks.')
             return
 
         file_name = self.gui.open_h5_file()

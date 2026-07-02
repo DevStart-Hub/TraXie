@@ -342,9 +342,7 @@ class CanvasView(QGraphicsView):
 class GUI(QMainWindow):
     # emitted from the background model-loading thread once weights are loaded
     models_ready = Signal()
-    # emitted from the background weight-download phase with (bytes_done,
-    # total_bytes, filename); used to drive the bottom progress bar while the
-    # .pth files are being fetched on first launch.
+    models_failed = Signal(str)
     download_progress = Signal(int, int, str)
 # emitted by background coverage indexing so timeline updates happen on the UI thread
     coverage_ready = Signal(object, object, str)
@@ -605,6 +603,32 @@ class GUI(QMainWindow):
         memory_layout.addLayout(self.propagation_ui_every_box_layout)
         memory_layout.addStretch(1)
 
+        memory_layout.addWidget(self._hseparator())
+        memory_help = QLabel(
+            '<b>Permanent memory</b>: committed frames the tracker always trusts. '
+            'Built with C (commit). More = more stable but bad frames persist.<br><br>'
+            '<b>Working memory</b>: recent frames from propagation. Helps local consistency. '
+            'Increase for fast motion; decrease if GPU memory is tight.<br><br>'
+            '<b>Long-term memory</b>: compressed memory for long videos. Helps with objects '
+            'that disappear/reappear. Raise for long clips.<br><br>'
+            '<b>Min/Max working memory frames</b>: how many recent frames to keep. '
+            'Higher = more context but slower and more VRAM.<br><br>'
+            '<b>Max long-term memory size</b>: cap on compressed long-range tokens. '
+            'Higher = better recall on long videos.<br><br>'
+            '<b>Memory frame every (r)</b>: how often propagated frames enter memory. '
+            'Lower = more detailed but slower; higher = faster but less precise.<br><br>'
+            '<b>Preview update every</b>: how often the canvas refreshes during propagation. '
+            'Lower = smoother preview but slightly slower.<br><br>'
+            '<b>Reset all memory</b>: clears everything including committed frames. '
+            'Use after committing bad masks or when restarting from scratch.<br><br>'
+            '<b>Reset non-permanent memory</b>: clears working + long-term but keeps committed '
+            'frames. Use when propagation drifts but committed frames are good.'
+        )
+        memory_help.setStyleSheet('color: #999; font-size: 11px;')
+        memory_help.setWordWrap(True)
+        memory_help.setTextFormat(Qt.TextFormat.RichText)
+        memory_layout.addWidget(memory_help)
+
         # --- Export tab ---
         export_tab = QWidget()
         export_layout = QVBoxLayout(export_tab)
@@ -631,6 +655,17 @@ class GUI(QMainWindow):
         export_layout.addWidget(batch_hint)
 
         export_layout.addStretch(1)
+
+        export_layout.addWidget(self._hseparator())
+        export_help = QLabel(
+            '<b>Export batch size</b>: number of frames loaded into RAM at once during H5 export. '
+            'Higher = faster export but more memory. At 1080p each frame is ~2 MB, '
+            'so 300 frames uses ~600 MB. Lower this if you run out of RAM on long videos.'
+        )
+        export_help.setStyleSheet('color: #999; font-size: 11px;')
+        export_help.setWordWrap(True)
+        export_help.setTextFormat(Qt.TextFormat.RichText)
+        export_layout.addWidget(export_help)
 
         self.options_tabs = QTabWidget()
         self.options_tabs.addTab(memory_tab, 'Memory')
